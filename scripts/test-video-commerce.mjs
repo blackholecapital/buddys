@@ -135,6 +135,13 @@ try {
   assert.equal((await post('chat/message',{...guestAuth,text:'What is available?',requestId:'catalog-message-2',showroom:{category:'FORGED_CATEGORY',productId:'FORGED_ID'}})).ok,true);
   assert.doesNotMatch(lastChatPrompt,/FORGED_CATEGORY|FORGED_ID/);
   assert.equal(mediaCalls,0,'Text must never allocate video');
+  const leather = {...guestAuth,text:'Do you have a sectional in leather?',requestId:'catalog-leather-1',
+    showroom:{category:'Living Room Furniture',productId:'living-sectional',features:['Genuine leather']}};
+  const comparison = await post('chat/message',leather);
+  assert.match(comparison.response,/can’t confirm a leather sectional/);
+  assert.match(comparison.response,/Harris 2-Piece Sectional.*demo fabric/);
+  assert.doesNotMatch(comparison.response,/Genuine leather/);
+  assert.equal((await post('chat/message',leather)).replayed,true);
   const privateThread = await post('chat/session',{});
   assert.equal(privateThread.history.messages.length,0);
   assert.equal((await post('chat/session',{...guestAuth,chatToken:privateThread.chatToken})).ok,false);
@@ -187,7 +194,8 @@ try {
   env.ASSISTANT = regularAssistant;
   const session=await post('video/session',{...textAuth,customerToken,contactId,interest:'wrong-client-override'});
   assert.match(session.workflow.resumePrompt,/I care about camera quality/);
-  assert.equal(session.history.messages.length,8);
+  assert.equal(session.history.messages.length,10);
+  assert.ok(session.history.messages.some(m=>m.text===comparison.response),'Saved fabric comparison survives video upgrade');
   assert.equal(session.ok,true,session.error); assert.ok(session.workflowToken); assert.equal(session.contactId,contactId);
   assert.equal(session.workflow.productOptions.length,2); assert.match(session.workflow.productOptions[0].name,/iPhone/);
   assert.match(session.workflow.resumePrompt,/Orlando/); assert.match(session.workflow.resumePrompt,/Camera quality/);

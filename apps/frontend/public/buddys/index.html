@@ -7,7 +7,7 @@
   <meta name="description" content="Contact Buddy's Home Furnishings about furniture, appliances, electronics, computers, financing, and store services.">
   <link rel="stylesheet" href="./optin.css">
   <link rel="stylesheet" href="./experience.css?v=20260909-seated-showroom">
-  <link rel="stylesheet" href="./premium.css?v=20260914-glass-crm">
+  <link rel="stylesheet" href="./premium.css?v=20261222-showroom">
 </head>
 
 <body>
@@ -72,7 +72,7 @@
         </div>
         <div class="video-controls">
           <button type="button" id="buddyMicButton" class="round-control" aria-label="Mute microphone" disabled>🎙</button>
-          <nav class="buddy-mode-tabs" aria-label="Buddy experience"><button type="button" data-buddy-mode="message">Message</button><button type="button" data-buddy-mode="video">Video</button><button type="button" data-buddy-mode="showroom">Showroom</button></nav>
+          <nav class="buddy-mode-tabs" aria-label="Buddy experience"><button type="button" data-buddy-mode="message">Message</button><button type="button" data-buddy-mode="video">Video</button><button type="button" data-buddy-mode="showroom">Virtual Showroom</button></nav>
           <button type="button" id="buddyConnectButton" class="video-connect" hidden>Connect on Video</button>
           <button type="button" id="buddyHangupButton" class="round-control danger" aria-label="End session">☎</button>
         </div>
@@ -163,7 +163,8 @@
       <section id="buddyShowroom" class="buddy-showroom" aria-labelledby="buddyShowroomTitle">
         <div class="showroom-heading"><h2 id="buddyShowroomTitle">Featured product</h2>
           <label class="sr-only" for="buddyCategory">Explore a category</label><select id="buddyCategory"><option value="">Choose a category</option></select>
-          <p id="buddyShowroomNotice"></p>
+          <select id="buddyFeatured" aria-label="Choose a featured product" hidden></select>
+          <p id="buddyShowroomNotice" role="status"></p>
         </div>
         <div id="buddyProductCards" class="showroom-products"></div>
         <section id="buddyProductDetail" class="showroom-detail" aria-label="Product details" hidden></section>
@@ -316,9 +317,9 @@
   });
 })();
 </script>
-<script src="./premium.js?v=20260914-glass-crm"></script>
+<script src="./premium.js?v=20261222-showroom"></script>
 <script src="./support.js?v=20260914-premium"></script>
-<script src="./showroom.js?v=20260914-glass-crm"></script>
-<script src="./video.js?v=20260915-showroom-session"></script>
+<script src="./showroom.js?v=20261222-showroom"></script>
+<script src="./video.js?v=20261222-showroom"></script>
 </body>
 </html>
