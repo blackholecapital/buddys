@@ -13,7 +13,7 @@ Verified repository references:
 - `apps/frontend/public/buddys/images/couch.PNG`: supplied Harris sectional demonstration image.
 - `apps/shared/buddy-catalog.cjs`: product IDs, descriptions, specifications and image mapping.
 
-The first two references were visually inspected and matched their committed Git blobs. Back and both side references and the native Buddy mesh were not located in the accessible source. Locate and verify those originals before binding or rigging; do not redraw the character to fill the gaps.
+The first two references were visually inspected and matched their committed Git blobs. The original full-body front, back, left-profile and right-profile clothed turnarounds were also located in the owner's saved files and visually verified. Keep those private reference inputs in the native handoff; no new public asset publication is included. The native Buddy mesh and compatible clip bindings remain unverified. Preserve the original character when binding or rigging.
 
 ## Native behavior
 
