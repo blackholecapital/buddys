@@ -19,7 +19,7 @@
       ? 'Browse, compare, ask Buddy questions, and save your favorites in one premium experience.'
       : headingCopy.body;
   }
-  function setFormat(format) {
+  function setFormat(format, initial = false) {
     if (dialog.open) dialog.close();
     workspace.dataset.format = format;
     setHeading(format);
@@ -31,13 +31,18 @@
       previousFormat = format;
       stage.append(workspace);
     }
-    window.dispatchEvent(new CustomEvent('buddy:format-requested', {detail:{format}}));
-    window.BuddyShowroom?.refresh?.();
+    if (!initial) window.dispatchEvent(new CustomEvent('buddy:format-requested', {detail:{format}}));
+    if (!initial) window.BuddyShowroom?.refresh?.();
   }
   function restore() {
     if (!dialog.contains(workspace)) return;
     workspace.dataset.format = previousFormat;
+    setHeading(previousFormat);
     stage.append(workspace);
+    if (previousFormat === 'showroom') {
+      window.dispatchEvent(new CustomEvent('buddy:format-requested', {detail:{format:previousFormat}}));
+      window.BuddyShowroom?.refresh?.();
+    }
     tabs.forEach(button => button.setAttribute('aria-pressed', String(button.dataset.format === previousFormat)));
     tabs.find(button => button.dataset.format === 'popup')?.focus({preventScroll:true});
   }
@@ -63,6 +68,9 @@
   });
   dialog.addEventListener('cancel', () => window.dispatchEvent(new CustomEvent('buddy:end-requested')));
   dialog.addEventListener('close', restore);
+  document.querySelector('a[href="#contact-form"]').addEventListener('click', () => {
+    if (workspace.dataset.format === 'showroom') setFormat('page');
+  });
   // BHC compact contact fields, using Buddy's own identity and exact API names.
   document.querySelectorAll('#demoForm .two-column input').forEach(input => {
     const label = input.closest('label');
@@ -81,6 +89,7 @@
     label.prepend(icon);
   });
   window.BuddyPremium = {
+    setFormat,
     reveal() {
       workspace.classList.remove('hidden');
       workspace.setAttribute('aria-hidden', 'false');

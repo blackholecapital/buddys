@@ -71,7 +71,7 @@
 
   function renderPlaceholder(message, detail = "Message now or connect on video when ready") {
     if(experienceMode === "showroom") {
-      mount.innerHTML = `<div class="showroom-preview"><div class="buddy-reference-scene" role="img" aria-label="Buddy standing beside a sectional in the showroom"></div><b id="buddyVideoStatus" class="sr-only">Explore with Buddy</b></div>`;
+      mount.innerHTML = `<div class="showroom-preview"><div class="buddy-reference-scene" role="img" aria-label="Buddy standing beside a sectional in the showroom, preview image"><span class="scene-label">Showroom preview</span></div><b id="buddyVideoStatus" class="sr-only">Explore with Buddy</b></div>`;
       return;
     }
     mount.innerHTML = `<div class="video-placeholder">
@@ -285,7 +285,7 @@
     const key = `${sessionMeta.sessionId}:${product.id}`;
     if (key === lastPresentedProduct) return;
     lastPresentedProduct = key;
-    void sendWorkflowUpdate(`The customer is viewing this demo product, not selecting it: ${JSON.stringify({name:product.name,description:product.description,specs:product.specs,demoPrice:product.demoPrice})}. Explain it using only these catalog facts. Confirm price and availability with the store.`);
+    void sendWorkflowUpdate(`The customer is viewing this demo product, not selecting it: ${JSON.stringify({name:product.name,description:product.description,specs:product.specs,features:product.features,demoPrice:product.demoPrice})}. Use only these facts. Do not infer leather or promise a delivery date. Confirm price and availability with the store.`);
   }
 
   function reportShowroomEvent(event, product) {
@@ -302,6 +302,7 @@
 
   async function openPreferences(category) {
     if (!window.BuddyPremium) await closeWorkspace();
+    else if (modal.dataset.format === "showroom") window.BuddyPremium.setFormat("page");
     const form = document.getElementById("demoForm");
     const interest = form?.querySelector('[name="product_interest"]');
     if (interest) interest.value = category;
@@ -853,12 +854,21 @@
     event.preventDefault();
     const text = String(chatInput.value || "").trim();
     if (!text) return;
-    const showroomContext = window.BuddyShowroom?.context();
     chatInput.disabled = true;
     const epoch = workspaceEpoch;
     try {
       await ensureChatSession();
       if (epoch !== workspaceEpoch) return;
+      // Browse only. Never change a saved agreement or infer consent from a question.
+      if (modal.dataset.format === "showroom" && !workflow.busy &&
+          ["guest","browsing","awaiting-product"].includes(workflow.phase) &&
+          /\bsectionals?\b/i.test(text) && /\bleather\b/i.test(text)) {
+        if (showroomState.category !== "Living Room Furniture") await changeCategory("Living Room Furniture");
+        if (epoch !== workspaceEpoch) return;
+        const comparison = showroomState.products.find(p => p.id === "living-sectional");
+        if (comparison) window.BuddyShowroom?.followMessage(comparison.name);
+      }
+      const showroomContext = window.BuddyShowroom?.context();
       addBubble(text, "user");
       chatInput.value = "";
       if (room && agentReady && videoEnabled) {
@@ -890,13 +900,23 @@
     }
   });
 
-  document.getElementById("instantShowroomButton")?.addEventListener("click",()=>showWorkspace({source:"direct-showroom"},false,"showroom"));
+  document.getElementById("instantShowroomButton")?.addEventListener("click",()=>window.BuddyPremium
+    ? window.BuddyPremium.setFormat("showroom") : showWorkspace({source:"direct-showroom"},false,"showroom"));
   window.addEventListener("buddy:format-requested", event => {
     const format = event.detail?.format;
     if (format === "showroom") void showWorkspace({source:"showroom-format"},false,"showroom");
     else if (experienceMode === "showroom") void showWorkspace({source:`${format || "page"}-format`},false,"message");
   });
-  document.querySelectorAll('[data-buddy-mode]').forEach(button=>button.addEventListener('click',()=>showWorkspace({},button.dataset.buddyMode==='video',modal.dataset.format==='showroom'?'showroom':button.dataset.buddyMode)));
+  document.querySelectorAll('[data-buddy-mode]').forEach(button=>button.addEventListener('click',()=>{
+    const mode = button.dataset.buddyMode;
+    if (window.BuddyPremium && mode === 'showroom' && modal.dataset.format !== 'showroom') {
+      window.BuddyPremium.setFormat('showroom');
+    } else if (modal.dataset.format === 'showroom' && mode === 'message') {
+      chatInput.focus();
+    } else {
+      void showWorkspace({},mode==='video',modal.dataset.format==='showroom'?'showroom':mode);
+    }
+  }));
   messageButton.addEventListener("click", () => showWorkspace({ source:"direct-message" }, false));
   videoButton.addEventListener("click", () => showWorkspace({ source:"direct-video" }, true));
   connectButton.addEventListener("click", enableVideo);
@@ -925,7 +945,11 @@
     }
   });
   if (window.BuddyPremium) {
-    setExperience("message");
+    // A direct gallery link must not open a media or chat session on load.
+    if (new URLSearchParams(location.search).get("format") === "showroom") {
+      window.BuddyPremium.setFormat("showroom", true);
+      setExperience("showroom");
+    } else setExperience("message");
     renderPlaceholder("Your personal shopper");
     void loadGuestShowroom().catch(error => {
       document.getElementById("buddyShowroomNotice").textContent = error.message;

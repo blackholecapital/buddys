@@ -9,6 +9,7 @@ const require=createRequire(import.meta.url);
 let playwright;
 try {playwright=require('./browser/node_modules/playwright');} catch {playwright=require('playwright');}
 const catalog=require('../apps/shared/buddy-catalog.cjs');
+const {sectionalComparison}=require('../apps/dashboard/shared/services/showroom-context.js');
 const root=path.resolve('apps/frontend/public');
 const requests=[];
 let category='Living Room Furniture',selected=false,linked=false;
@@ -23,7 +24,7 @@ const server=http.createServer(async(req,res)=>{
       let data;
       if(url.pathname==='/api/chat/session') {linked=Boolean(body.contactId);data={ok:true,contactId:linked?'lead-1':'',sessionId:'chat-1',chatSessionId:'chat-1',chatToken:'fixture-chat',workflowToken:linked?'fixture-workflow':'',history:{messages:[]},workflow:linked?workflow():{phase:'guest'}};}
       else if(url.pathname==='/api/showroom')data=req.method==='GET'?{ok:true,categories:catalog.categories,category:catalog.categoryFor(url.searchParams.get('category')),products:catalog.products(url.searchParams.get('category'))}:{ok:true};
-      else if(url.pathname==='/api/chat/message')data={ok:true,response:'Let’s look at '+catalog.products(category)[1].name+'. Happy to help you compare the options.'};
+      else if(url.pathname==='/api/chat/message')data={ok:true,response:sectionalComparison(body.text,body.showroom)||'Let’s look at '+catalog.products(category)[1].name+'. Happy to help you compare the options.'};
       else if(url.pathname==='/api/leads'){category=body.product_interest;data={ok:true,contact:{id:'lead-1'},customerToken:'fixture-customer'};}
       else if(url.pathname==='/api/video/session')data={ok:false,error:'Media unavailable in this fixture'};
       else if(url.pathname==='/api/video/action') {
@@ -61,8 +62,30 @@ try {
     for(const format of ['page','widget','mobile','popup','showroom']) {
       await page.click(`.premium-formats [data-format=${format}]`);
       assert.equal(await page.locator('[name=first_name]').inputValue(),'Sam','Format switches preserve draft');
-      assert.equal(await page.locator('#buddyShowroom').isVisible(),!['mobile','popup'].includes(format)&&viewport.width>760);
-      if(format==='showroom'&&viewport.width>760)assert.equal(await page.locator('.showroom-product').count(),2,'Dedicated showroom presents both category products');
+      assert.equal(await page.locator('#buddyShowroom').isVisible(),format==='showroom'||(!['mobile','popup'].includes(format)&&viewport.width>760));
+      if(format==='showroom'){
+        assert.equal(await page.locator('#demoForm').isVisible(),false);
+        assert.equal(await page.locator('.showroom-product').count(),1);
+        assert.equal(await page.locator('#buddyFeatured option').count(),2);
+        assert.equal(await page.locator('.buddy-reference-scene').isVisible(),true);
+        await page.selectOption('#buddyCategory','Dining Room Furniture');
+        await page.waitForSelector('[data-product-id="dining-1"]');
+        await page.selectOption('#buddyFeatured','dining-2');
+        await page.waitForSelector('[data-product-id="dining-2"]');
+        if(shots)await page.locator('#buddyVideoModal').screenshot({path:path.join(shots,'dining-'+viewport.width+'.png')});
+        await page.fill('#buddyChatInput','Do you have a sectional in leather?');
+        await page.locator('#buddyChatForm button').click();
+        await page.waitForFunction(()=>document.querySelector('#buddyChatStream').textContent.includes('demo fabric'));
+        assert.equal(await page.locator('#buddyFeatured').inputValue(),'living-sectional');
+        assert.equal(await page.locator('.showroom-product img').getAttribute('src'),'/buddys/images/couch.PNG');
+        assert.equal(requests.find(r=>r.path==='/api/chat/message').body.showroom.productId,'living-sectional');
+        assert.equal(requests.some(r=>r.path==='/api/video/session'||r.body.action==='product-selected'),false);
+        await page.getByRole('button',{name:'View details',exact:true}).click();
+        assert.match(await page.locator('.showroom-specs').innerText(),/Pieces\s*2/);
+        await page.keyboard.press('Escape');
+        await page.locator('#buddyChatInput').focus();
+        await page.locator('#buddyShowroom').evaluate(el=>el.scrollTop=0);
+      }
       assert.equal(await page.locator('#demoForm').count(),1);
       assert.equal(await page.locator('.video-room').evaluate(el=>el.scrollWidth>el.clientWidth+1),false,`${format} no overflow at ${viewport.width}`);
       if(shots){await page.locator('#buddyVideoModal').screenshot({path:path.join(shots,`${format}-${viewport.width}.png`)});}
@@ -73,7 +96,10 @@ try {
       }
     }
     assert.equal(await page.locator('.premium-media-chrome').count(),1,'One premium media status layer');
-    assert.equal(await page.locator('.buddy-chat-heading').isVisible(),false,'Legacy message status bar stays removed');
+    assert.equal(await page.locator('.buddy-chat-heading').isVisible(),true);
+    await page.getByRole('button',{name:'Add your preferences to select'}).click();
+    assert.equal(await page.locator('#demoForm').isVisible(),true);
+    assert.equal(await page.locator('[name=first_name]').inputValue(),'Sam');
     await page.click('.premium-formats [data-format=page]');
     const assets=Object.values(catalog.categories).flatMap(c=>catalog.products(c).map(p=>p.image.src));
     assert.equal(await page.evaluate(async urls=>{const results=await Promise.all(urls.map(src=>new Promise(resolve=>{const img=new Image();img.onload=()=>resolve(img.naturalWidth>0);img.onerror=()=>resolve(false);img.src=src;})));return results.every(Boolean);},assets),true,'All 18 catalog photographs load');
@@ -119,7 +145,7 @@ try {
     await page.fill('#buddyChatInput','Tell me about this product');await page.locator('#buddyChatForm button').click();
     await page.waitForFunction(()=>!document.getElementById('buddyChatInput').disabled);
     assert.equal(requests.filter(r=>r.body.action==='product-selected').length,0,'Inquiry must not create an agreement');
-    const message=requests.find(r=>r.path==='/api/chat/message');assert.equal(Boolean(message.body.showroom?.productId),viewport.width>760,'Only visible product context accompanies message');
+    const message=requests.findLast(r=>r.path==='/api/chat/message');assert.equal(Boolean(message.body.showroom?.productId),viewport.width>760,'Only visible product context accompanies message');
     if(viewport.width>760){
       assert.equal(await page.locator('.showroom-product h3').innerText(),catalog.products(category)[1].name,'Buddy product mention follows featured tile');
       await page.getByRole('button',{name:'See another example',exact:true}).click();
@@ -142,6 +168,14 @@ try {
     assert.ok(live.height<=stage.height+1&&live.width<=stage.width+1);
     assert.equal(await page.locator('.buddy-live-video').evaluate(el=>getComputedStyle(el).objectFit),'contain');
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);
+    requests.length=0;
+    await page.goto(origin+'/buddys/?format=showroom#contact-form');
+    await page.waitForSelector('#buddyFeatured');
+    assert.equal(await page.locator('.buddy-reference-scene').isVisible(),true);
+    assert.equal(requests.some(r=>r.path.includes('/session')),false);
+    await page.click('#shopperSupportLauncher');
+    await page.click('[data-support-action=showroom]');
+    assert.equal(await page.locator('#shopperSupportPanel').isVisible(),false);
     assert.deepEqual(errors,[]);
     await page.close();
   }
